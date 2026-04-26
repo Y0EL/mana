@@ -1,0 +1,39 @@
+# Core framework
+crewai>=0.80.0
+crewai-tools>=0.14.0
+
+# LLM — OpenRouter pakai OpenAI-compatible SDK
+openai>=1.0.0
+python-dotenv
+
+# Search & crawling
+ddgs>=0.1.0
+tavily-python
+firecrawl-py
+trafilatura
+newspaper4k
+requests
+
+# Knowledge base
+chromadb>=0.5.0
+
+# Threat intel
+virustotal-python
+
+# Database
+sqlalchemy>=2.0.0
+psycopg2-binary
+
+# API server
+fastapi
+uvicorn[standard]
+websockets
+
+# Document output
+python-docx
+fpdf2
+markdown
+
+# Task queue — parallel crawl (Celery + Redis)
+celery[redis]>=5.3.0
+redis>=5.0.0

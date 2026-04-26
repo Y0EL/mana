@@ -1,0 +1,9 @@
+.vscode
+.claude
+.DS_Store
+.idea
+.venv
+.env
+# Logs
+logs
+*.log
