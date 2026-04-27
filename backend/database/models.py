@@ -125,16 +125,22 @@ class Correspondence(Base):
     __tablename__ = "correspondence"
     __table_args__ = (UniqueConstraint("content_hash", name="uq_correspondence_hash"),)
 
-    id           = Column(Integer, primary_key=True, index=True)
-    company_id   = Column(Integer, ForeignKey("exhibitors.id"), nullable=True)
-    type         = Column(SAEnum(CorrespondenceType), default=CorrespondenceType.inquiry)
-    subject      = Column(String(500), nullable=True)
-    body         = Column(Text, nullable=False)
-    status       = Column(SAEnum(CorrespondenceStatus), default=CorrespondenceStatus.draft)
-    content_hash = Column(String(64), unique=True, nullable=False)
-    created_at   = Column(DateTime, default=datetime.utcnow)
-    sent_at      = Column(DateTime, nullable=True)
-    replied_at   = Column(DateTime, nullable=True)
+    id               = Column(Integer, primary_key=True, index=True)
+    company_id       = Column(Integer, ForeignKey("exhibitors.id"), nullable=True)
+    type             = Column(SAEnum(CorrespondenceType), default=CorrespondenceType.inquiry)
+    subject          = Column(String(500), nullable=True)
+    # body = draft aktif (yang akan dikirim). body_a / body_b = 2 pilihan draft
+    body             = Column(Text, nullable=False)
+    body_a           = Column(Text, nullable=True)   # Draft A — pendekatan formal
+    body_b           = Column(Text, nullable=True)   # Draft B — pendekatan value-driven
+    selected_variant = Column(String(1), nullable=True)  # 'a' atau 'b'
+    status           = Column(SAEnum(CorrespondenceStatus), default=CorrespondenceStatus.draft)
+    content_hash     = Column(String(64), unique=True, nullable=False)
+    ref_no           = Column(String(100), nullable=True)
+    recipient_org    = Column(String(500), nullable=True)
+    created_at       = Column(DateTime, default=datetime.utcnow)
+    sent_at          = Column(DateTime, nullable=True)
+    replied_at       = Column(DateTime, nullable=True)
 
     company = relationship("Exhibitor", back_populates="correspondence")
 
@@ -151,6 +157,9 @@ class Proposal(Base):
     status          = Column(SAEnum(ProposalStatus), default=ProposalStatus.draft)
     version         = Column(Integer, default=1)
     content_hash    = Column(String(64), unique=True, nullable=False)
+    # Segment 4 additions — file paths after doc_generator runs
+    pdf_path        = Column(Text, nullable=True)
+    docx_path       = Column(Text, nullable=True)
     created_at      = Column(DateTime, default=datetime.utcnow)
     updated_at      = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

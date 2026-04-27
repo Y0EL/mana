@@ -29,9 +29,8 @@ fastapi
 uvicorn[standard]
 websockets
 
-# Document output
-python-docx
-fpdf2
+# Document output — PDF/DOCX via Node.js (docgen/) using pdf-lib + docx npm
+# python-docx and fpdf2 no longer used (replaced by Node.js pipeline)
 markdown
 
 # Task queue — parallel crawl (Celery + Redis)

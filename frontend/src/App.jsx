@@ -1,10 +1,12 @@
+/**
+ * App.jsx Router shell + shared WebSocket
+ * Tiga halaman: Orkestrasi · Draft Board · Dashboard
+ */
 import { useState, useEffect, useRef } from "react";
-import AgentGraph from "./components/AgentGraph";
-import EventFeed from "./components/EventFeed";
-import NodeDetail from "./components/NodeDetail";
-import Toolbar from "./components/Toolbar";
-import StatsBar from "./components/StatsBar";
-import EntityDetail from "./components/EntityDetail";
+import Orkestrasi     from "./pages/Orkestrasi";
+import DraftBoard     from "./pages/DraftBoard";
+import Dashboard      from "./pages/Dashboard";
+import DocumentsPanel from "./pages/DocumentsPanel";
 import { dedupeEvents, extractExpr, extractThought, stripToolCallXml } from "./utils/parsers";
 import "./App.css";
 
@@ -18,8 +20,8 @@ function loadSession() {
     if (!raw) return null;
     const s = JSON.parse(raw);
     return {
-      events:       s.events       || [],
-      agentStates:  s.agentStates  || {},
+      events:         s.events         || [],
+      agentStates:    s.agentStates    || {},
       revealedAgents: new Set(s.revealedAgents || []),
     };
   } catch { return null; }
@@ -36,37 +38,34 @@ function saveSession(events, agentStates, revealedAgents) {
 }
 
 export default function App() {
-  const saved = loadSession();
-  const [events, setEvents]               = useState(saved?.events         || []);
-  const [agentStates, setAgentStates]     = useState(saved?.agentStates    || {});
-  const [revealedAgents, setRevealedAgents] = useState(saved?.revealedAgents || new Set());
-  const [selectedAgent, setSelectedAgent] = useState(null);
-  const [connected, setConnected]         = useState(false);
-  const [running, setRunning]             = useState(false);
-  const [logOpen, setLogOpen]             = useState((saved?.events?.length || 0) > 0);
-  const wsRef = useRef(null);
+  // ── Navigation ─────────────────────────────────────────────────────────────
+  const [activePage,  setActivePage]  = useState("orkestrasi");
+  const [draftBadge,  setDraftBadge]  = useState(0);
+  const [docsBadge,   setDocsBadge]   = useState(0);
+  const [lastWsEvent, setLastWsEvent] = useState(null);
 
-  // ── Entity discovery state ────────────────────────────────────────────────
-  const [entities, setEntities]             = useState([]);
-  const [entityFlashes, setEntityFlashes]   = useState({});  // agentRole → timestamp
-  const [selectedEntity, setSelectedEntity] = useState(null);
-  const [entityPanelOpen, setEntityPanelOpen] = useState(false);
+  // ── Orkestrasi shared state ────────────────────────────────────────────────
+  const saved = loadSession();
+  const [events,         setEvents]         = useState(saved?.events         || []);
+  const [agentStates,    setAgentStates]    = useState(saved?.agentStates    || {});
+  const [revealedAgents, setRevealedAgents] = useState(saved?.revealedAgents || new Set());
+  const [entities,       setEntities]       = useState([]);
+  const [entityFlashes,  setEntityFlashes]  = useState({});
+  const [connected,      setConnected]      = useState(false);
+  const [running,        setRunning]        = useState(false);
+
+  const wsRef         = useRef(null);
+  const activePageRef = useRef(activePage);
+  useEffect(() => { activePageRef.current = activePage; }, [activePage]);
 
   useEffect(() => {
     connect();
-    // Load existing entities from DB on mount (page-refresh recovery)
-    fetch(`${API_URL}/data/entities`)
-      .then(r => r.ok ? r.json() : [])
-      .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setEntities(data);
-        }
-      })
-      .catch(() => {});
+    // Entity TIDAK di-preload dari DB saat startup.
+    // Entity hanya muncul via WS event "entity_discovered" saat workflow aktif.
+    // Ini memastikan graph selalu fresh sesuai domain yang sedang dijalankan.
     return () => wsRef.current?.close();
   }, []);
 
-  // Auto-save session ke localStorage
   useEffect(() => {
     saveSession(events, agentStates, revealedAgents);
   }, [events, agentStates, revealedAgents]);
@@ -79,64 +78,72 @@ export default function App() {
     ws.onmessage = (e) => {
       const evt = JSON.parse(e.data);
 
-      // ── Entity discovery events ──────────────────────────────────────────
+      // Broadcast ke child pages
+      setLastWsEvent({ ...evt, _ts: Date.now() });
+
+      // Badge Draft Board
+      if (evt.type === "correspondence_drafted" && activePageRef.current !== "draft-board") {
+        setDraftBadge(prev => prev + 1);
+      }
+
+      // Badge Documents (proposal_complete atau deep_dive_done)
+      if (
+        (evt.type === "proposal_complete" || evt.type === "deep_dive_done") &&
+        activePageRef.current !== "documents"
+      ) {
+        setDocsBadge(prev => prev + 1);
+      }
+
+      // Entity discovery tidak masuk event feed
       if (evt.type === "entity_discovered") {
         const id = `${evt.name}_${evt.entity_type}`;
         setEntities(prev => {
           if (prev.find(en => en.id === id)) return prev;
           return [...prev, { ...evt, id }];
         });
-        if (evt.agent) {
-          setEntityFlashes(prev => ({ ...prev, [evt.agent]: Date.now() }));
-        }
-        return; // don't add to event feed
+        if (evt.agent) setEntityFlashes(prev => ({ ...prev, [evt.agent]: Date.now() }));
+        return;
       }
       if (evt.type === "domain_checked") {
         setEntities(prev => prev.map(en => {
           if (!en.url) return en;
           try {
-            const dom = new URL(en.url.startsWith("http") ? en.url : `https://${en.url}`).hostname.replace(/^www\./, "");
+            const dom = new URL(
+              en.url.startsWith("http") ? en.url : `https://${en.url}`
+            ).hostname.replace(/^www\./, "");
             return dom === evt.domain ? { ...en, vt_status: evt.vt_status } : en;
           } catch { return en; }
         }));
-        return; // don't add to event feed
+        return;
       }
 
+      // Agent events → Orkestrasi state
       setEvents(prev => dedupeEvents([evt, ...prev]).slice(0, 300));
-      if (evt.agent) {
-        setRevealedAgents(prev => new Set([...prev, evt.agent]));
-      }
+      if (evt.agent) setRevealedAgents(prev => new Set([...prev, evt.agent]));
 
       setAgentStates(prev => {
         const role = evt.agent || "";
         if (!role) return prev;
         const cur = prev[role] || { status: "idle", events: [] };
 
-        // Track lastExpr separately so it persists across tool_start events
-        // Priority: <expr> tag > Thought: section > keep previous
         let lastExpr = cur.lastExpr || null;
         if (evt.type === "llm_reply" && evt.output) {
           const { expr } = extractExpr(stripToolCallXml(evt.output || ""));
-          if (expr) {
-            lastExpr = expr;
-          } else {
-            const thought = extractThought(evt.output);
-            if (thought) lastExpr = thought;
-          }
+          if (expr) { lastExpr = expr; }
+          else { const t = extractThought(evt.output); if (t) lastExpr = t; }
         }
-        // Reset expr when agent finishes
         if (evt.type === "agent_done") lastExpr = null;
 
         return {
           ...prev,
           [role]: {
             ...cur,
-            status: evt.type === "agent_start" ? "working"
-                  : evt.type === "agent_done"  ? "done"
-                  : cur.status,
+            status:    evt.type === "agent_start" ? "working"
+                     : evt.type === "agent_done"  ? "done"
+                     : cur.status,
             lastEvent: evt,
             lastExpr,
-            events: dedupeEvents([evt, ...(cur.events || [])]).slice(0, 80),
+            events:    dedupeEvents([evt, ...(cur.events || [])]).slice(0, 80),
           },
         };
       });
@@ -147,65 +154,63 @@ export default function App() {
   const clearSession = () => {
     localStorage.removeItem(LS_KEY);
     setEvents([]); setAgentStates({}); setRevealedAgents(new Set());
-    setSelectedAgent(null); setLogOpen(false);
     setEntities([]); setEntityFlashes({});
-    setSelectedEntity(null); setEntityPanelOpen(false);
   };
 
   const runWorkflow = async (endpoint, domain, mode) => {
     setRunning(true);
-    setLogOpen(true);
     setEvents([]);
     setAgentStates({});
-    setSelectedAgent(null);
     setRevealedAgents(new Set());
     setEntities([]);
     setEntityFlashes({});
-    setSelectedEntity(null);
-    setEntityPanelOpen(false);
-    await fetch(`${API_URL}/run/${endpoint}?domain=${encodeURIComponent(domain)}&mode=${mode}`, {
-      method: "POST",
-    });
+    await fetch(
+      `${API_URL}/run/${endpoint}?domain=${encodeURIComponent(domain)}&mode=${mode}`,
+      { method: "POST" }
+    );
   };
 
-  const handleSelectAgent = (role) => {
-    setSelectedAgent(prev => prev === role ? null : role);
-    setEntityPanelOpen(false);
-    setSelectedEntity(null);
-    setLogOpen(false);
-  };
-
-  const handleSelectEntity = (entity) => {
-    setSelectedEntity(entity);
-    setEntityPanelOpen(true);
-    setSelectedAgent(null);
-    setLogOpen(false);
+  const handlePageChange = (page) => {
+    setActivePage(page);
+    if (page === "draft-board") setDraftBadge(0);
+    if (page === "documents")   setDocsBadge(0);
   };
 
   return (
     <div className="app">
-      {/* Header */}
+      {/* ── Header ──────────────────────────────────────────────────────── */}
       <header className="header">
         <div className="header-left">
           <div className="logo">
             <span className="logo-dot" />
-            <span className="logo-text">belum ada namanya</span>
+            <span className="logo-text">GSP Intelligence</span>
           </div>
           <span className="header-sub">Multi-Agent System</span>
         </div>
+
+        <nav className="nav-tabs">
+          {[
+            { id: "orkestrasi",  label: "Orkestrasi" },
+            { id: "draft-board", label: "Draft Board" },
+            { id: "dashboard",   label: "Dashboard" },
+            { id: "documents",   label: "Dokumen" },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              className={`nav-tab ${activePage === tab.id ? "nav-tab--active" : ""}`}
+              onClick={() => handlePageChange(tab.id)}>
+              {tab.label}
+              {tab.id === "draft-board" && draftBadge > 0 && (
+                <span className="nav-badge">{draftBadge}</span>
+              )}
+              {tab.id === "documents" && docsBadge > 0 && (
+                <span className="nav-badge">{docsBadge}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+
         <div className="header-right">
-          {events.length > 0 && (
-            <>
-              <button
-                className={`log-toggle-btn ${logOpen ? "active" : ""}`}
-                onClick={() => { setLogOpen(o => !o); setSelectedAgent(null); }}>
-                {logOpen ? "Sembunyikan Log" : `Lihat Log (${events.length})`}
-              </button>
-              <button className="log-toggle-btn" onClick={clearSession} title="Hapus sesi ini">
-                Reset
-              </button>
-            </>
-          )}
           <div className={`conn-badge ${connected ? "conn-ok" : "conn-off"}`}>
             <span className="conn-dot" />
             {connected ? "ok" : "bentar..."}
@@ -213,54 +218,28 @@ export default function App() {
         </div>
       </header>
 
-      {/* Toolbar */}
-      <Toolbar onRun={runWorkflow} running={running} />
-
-      {/* Stats Bar — shown only when entities discovered */}
-      {entities.length > 0 && <StatsBar entities={entities} />}
-
-      {/* Main — fullscreen graph + slide panel */}
-      <div className="main">
-        {/* Agent network + Entity map — always full width, shrinks when panel open */}
-        <div className={`graph-panel ${logOpen || selectedAgent || entityPanelOpen ? "graph-shrink" : "graph-full"}`}>
-          <div className="panel-label">
-            Agent Network
-            {entities.length > 0 && (
-              <span className="entity-panel-count" style={{ marginLeft: 8 }}>
-                + {entities.length} entity
-              </span>
-            )}
-          </div>
-          <AgentGraph
-            agentStates={agentStates}
-            selectedAgent={selectedAgent}
-            onSelect={handleSelectAgent}
-            revealedAgents={revealedAgents}
-            entityFlashes={entityFlashes}
-            entities={entities}
-            selectedEntity={selectedEntity}
-            onSelectEntity={handleSelectEntity}
-          />
-        </div>
-
-        {/* Sliding right panel */}
-        <div className={`side-panel ${logOpen || selectedAgent || entityPanelOpen ? "panel-open" : ""}`}>
-          {entityPanelOpen && selectedEntity ? (
-            <EntityDetail
-              entity={selectedEntity}
-              onClose={() => { setEntityPanelOpen(false); setSelectedEntity(null); }}
-            />
-          ) : selectedAgent ? (
-            <NodeDetail
-              agent={selectedAgent}
-              state={agentStates[selectedAgent]}
-              onClose={() => setSelectedAgent(null)}
-            />
-          ) : (
-            <EventFeed events={events} running={running} />
-          )}
-        </div>
-      </div>
+      {/* ── Pages ───────────────────────────────────────────────────────── */}
+      {activePage === "orkestrasi" && (
+        <Orkestrasi
+          events={events}
+          agentStates={agentStates}
+          revealedAgents={revealedAgents}
+          entities={entities}
+          entityFlashes={entityFlashes}
+          running={running}
+          clearSession={clearSession}
+          runWorkflow={runWorkflow}
+        />
+      )}
+      {activePage === "draft-board" && (
+        <DraftBoard lastWsEvent={lastWsEvent} />
+      )}
+      {activePage === "dashboard" && (
+        <Dashboard lastWsEvent={lastWsEvent} />
+      )}
+      {activePage === "documents" && (
+        <DocumentsPanel lastWsEvent={lastWsEvent} />
+      )}
     </div>
   );
 }

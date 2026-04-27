@@ -9,17 +9,21 @@ const API_URL = "http://localhost:8000";
 
 // ── Agent registry ────────────────────────────────────────────────────────────
 const AGENTS = [
-  { id: "Master Orchestrator & Quality Gatekeeper",              short: "Master",     color: "#E8682A" },
-  { id: "Expo & Event Intelligence Scout",                       short: "Scout",      color: "#3B82F6" },
-  { id: "Expo Exhibitor Crawler",                                short: "Crawler",    color: "#8B5CF6" },
-  { id: "Company Intelligence Analyst",                          short: "Intel",      color: "#10B981" },
-  { id: "Intelligence Verification & Quality Assurance Analyst", short: "QA",         color: "#EF4444" },
-  { id: "Technical & Commercial Proposal Specialist",            short: "Proposal",   color: "#F59E0B" },
-  { id: "Knowledge Base Administrator",                          short: "KB Admin",   color: "#06B6D4" },
-  { id: "Deep Entity Intelligence Agent",                        short: "Deep Intel", color: "#EC4899" },
-  { id: "News & Threat Intelligence Monitor",                    short: "News",       color: "#14b8a6" },
-  { id: "Risk & Compliance Analyst",                             short: "Risk",       color: "#f43f5e" },
-  { id: "QA & Self-Correction Specialist",                       short: "QA Fix",     color: "#a855f7" },
+  { id: "Master Orchestrator & Quality Gatekeeper",              short: "Master",       color: "#E8682A" },
+  { id: "Expo & Event Intelligence Scout",                       short: "Scout",        color: "#3B82F6" },
+  { id: "Expo Exhibitor Crawler",                                short: "Crawler",      color: "#8B5CF6" },
+  { id: "Company Intelligence Analyst",                          short: "Intel",        color: "#10B981" },
+  { id: "Intelligence Verification & Quality Assurance Analyst", short: "QA",           color: "#EF4444" },
+  { id: "Technical & Commercial Proposal Specialist",            short: "Proposal",     color: "#F59E0B" },
+  { id: "Knowledge Base Administrator",                          short: "KB Admin",     color: "#06B6D4" },
+  { id: "Deep Entity Intelligence Agent",                        short: "Deep Intel",   color: "#EC4899" },
+  { id: "News & Threat Intelligence Monitor",                    short: "News",         color: "#14b8a6" },
+  { id: "Risk & Compliance Analyst",                             short: "Risk",         color: "#f43f5e" },
+  { id: "QA & Self-Correction Specialist",                       short: "QA Fix",       color: "#a855f7" },
+  // Segment 2: Correspondence agent
+  { id: "Business Correspondence Specialist",                    short: "Surat",        color: "#0ea5e9" },
+  // Segment 4: Synthesis agent
+  { id: "Product Innovation & Technology Synthesis Specialist",  short: "Synthesis",    color: "#d946ef" },
 ];
 
 const LINKS = [
@@ -28,6 +32,8 @@ const LINKS = [
   ["Master Orchestrator & Quality Gatekeeper", "Company Intelligence Analyst"],
   ["Master Orchestrator & Quality Gatekeeper", "News & Threat Intelligence Monitor"],
   ["Master Orchestrator & Quality Gatekeeper", "Risk & Compliance Analyst"],
+  ["Master Orchestrator & Quality Gatekeeper", "Business Correspondence Specialist"],
+  ["Master Orchestrator & Quality Gatekeeper", "Product Innovation & Technology Synthesis Specialist"],
   ["Expo & Event Intelligence Scout", "Expo Exhibitor Crawler"],
   ["Expo Exhibitor Crawler", "Intelligence Verification & Quality Assurance Analyst"],
   ["Expo Exhibitor Crawler", "QA & Self-Correction Specialist"],
@@ -37,6 +43,11 @@ const LINKS = [
   ["Intelligence Verification & Quality Assurance Analyst", "QA & Self-Correction Specialist"],
   ["Technical & Commercial Proposal Specialist", "Knowledge Base Administrator"],
   ["QA & Self-Correction Specialist", "Expo Exhibitor Crawler"],
+  // Correspondence flow
+  ["Business Correspondence Specialist", "Intelligence Verification & Quality Assurance Analyst"],
+  // Synthesis → Proposal flow
+  ["Product Innovation & Technology Synthesis Specialist", "Technical & Commercial Proposal Specialist"],
+  ["Company Intelligence Analyst", "Product Innovation & Technology Synthesis Specialist"],
 ];
 
 // ── Entity node constants ─────────────────────────────────────────────────────

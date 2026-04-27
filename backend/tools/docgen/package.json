@@ -1,0 +1,14 @@
+{
+  "name": "gsp-docgen",
+  "version": "1.0.0",
+  "description": "GSP Document Generator — DOCX via docx npm, PDF via pdf-lib",
+  "private": true,
+  "scripts": {
+    "install-deps": "npm install"
+  },
+  "dependencies": {
+    "docx": "^9.0.0",
+    "pdf-lib": "^1.17.1",
+    "@pdf-lib/fontkit": "^1.1.1"
+  }
+}
